@@ -62,13 +62,13 @@ function Solve({ puzzle, title, head, onNext }) {
     const uci = m.from + m.to + (m.promotion ?? ''), c = new Chess(fen), san = c.move(fromUci(uci)).san;
     if (uci !== solution[k] && !c.isCheckmate()) { settle(false); setHelped(true); setMsg({ text: `${san} is not it. ${puzzle.note ? 'Look again.' : THEMES[tag]?.[1] ?? 'Look again.'}` }); return; }
     const now = apply(fen, uci);
-    if (c.isCheckmate() || k + 1 >= solution.length) { settle(!helped); setState('done'); setMsg({ ok: true, text: `${san}. ${c.isCheckmate() ? 'Checkmate.' : 'That’s the idea.'}` }); return; }
+    if (c.isCheckmate() || k + 1 >= solution.length) { settle(!helped); useStore.getState().log('puzzles'); setState('done'); setMsg({ ok: true, text: `${san}. ${c.isCheckmate() ? 'Checkmate.' : 'That’s the idea.'}` }); return; }
     setMsg({ ok: true, text: `${san}. Keep going.` });
     later(() => { apply(now, solution[k + 1]); setK(k + 2); }, 650);
   };
   const hint = () => { settle(false); setHelped(true); const q = solution[k].slice(0, 2); setMsg({ text: `Use the piece on ${q}.` }); };
   const show = () => {
-    settle(false); setState('shown'); setArrow([]);
+    settle(false); useStore.getState().log('puzzles'); setState('shown'); setArrow([]);
     let f = fen; const names = [];
     solution.slice(k).forEach((u, i) => { const c = new Chess(f); names.push(c.move(fromUci(u)).san); const g = f; later(() => apply(g, u), 500 + i * 800); f = c.fen(); });
     setMsg({ text: `The answer is ${names.join(' ')}.` });

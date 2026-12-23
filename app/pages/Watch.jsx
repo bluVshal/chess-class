@@ -25,7 +25,7 @@ function Episode({ lesson }) {
   return (
     <div className="watch">
       <div>
-        <Player lesson={lesson} startAt={startAt} seekRef={seek} onProgress={save} onEnd={() => { watch(lesson.id, ep.duration, true); setDone(true); }} />
+        <Player lesson={lesson} startAt={startAt} seekRef={seek} onProgress={save} onEnd={() => { watch(lesson.id, ep.duration, true); if (!done) useStore.getState().log('lessons'); setDone(true); }} />
         <h1>{lesson.title}</h1>
         <p className="muted">{lesson.topic}, for ratings {lesson.min} to {lesson.max}</p>
         {done && <div className="note"><b>Lesson finished.</b> Try the idea yourself while it is fresh.</div>}

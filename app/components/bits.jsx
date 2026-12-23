@@ -3,6 +3,7 @@ import { SILHOUETTE } from '../three/shapes.js';
 import { backdropCanvas, boardCanvas } from '../three/textures.js';
 
 const P = {
+  account: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21q0-6 8-6t8 6',
   lessons: 'M3 5h18v14H3zM10 9v6l5-3z', play: 'M4 4h16v16H4zM4 12h16M12 4v16', puzzles: 'M9 4h6v4a2 2 0 1 0 0 4h5v8H4v-8h3a2 2 0 1 0 2-4z', progress: 'M4 19h16M5 15l4-4 4 2 6-7',
   locker: 'M5 3h14v18H5zM9 7h6M9 10h6M15 14v3', search: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L21 21', pause: 'M8 5v14M16 5v14', go: 'M7 4l13 8-13 8z', sound: 'M4 9v6h4l5 4V5L8 9zM16 9q2 3 0 6M18.500 6.500q4 5.500 0 11',
   mute: 'M4 9v6h4l5 4V5L8 9zM17 10l4 4M21 10l-4 4', full: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5', lock: 'M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3', prev: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7', check: 'M5 12l5 5 9-10', flip: 'M7 4v14M3 8l4-4 4 4M17 20V6M13 16l4 4 4-4', view: 'M3 8l9-4 9 4-9 4zM3 8v8l9 4 9-4V8M12 12v8',

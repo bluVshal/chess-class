@@ -6,6 +6,7 @@ import { bandFor } from '../lib/elo.js';
 import { useStore } from '../store.js';
 import { useRoute } from '../router.js';
 import LessonCard, { Thumb } from '../components/LessonCard.jsx';
+import Today from '../components/Today.jsx';
 import Coach from '../components/Coach.jsx';
 import { Icon } from '../components/bits.jsx';
 
@@ -37,6 +38,7 @@ export default function Channel() {
           <span className="hero-line"><Icon name="go" /><span><b>{watched[hero.id] && !watched[hero.id].done ? 'Carry on: ' : 'Watch next: '}{hero.title}</b><small>{clock(compile(hero).duration)}, {hero.topic}</small></span></span>
         </a>
       </section>}
+      {!q && <Today />}
       {q ? <h1 className="page-title">Results for “{query.q}”</h1> : <div className="chips" role="group" aria-label="Filter lessons">{['For you', ...TOPICS].map((t) => <button key={t} aria-pressed={t === topic} onClick={() => setTopic(t)}>{t}</button>)}</div>}
       {list.length ? <div className="grid">{list.map((l) => <LessonCard key={l.id} lesson={l} />)}</div>
         : <div className="empty"><p>No lessons match “{query.q}”. Try “fork”, “endgame” or “opening”.</p><a className="btn" href="#/">Show all lessons</a></div>}

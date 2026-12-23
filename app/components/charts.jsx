@@ -25,20 +25,21 @@ export function WinGraph({ win, moves, ply, onPick, marks = [] }) {
   );
 }
 
-export function RatingChart({ points, ticks }) {
-  const W = 600, H = 200, rs = points.map((p) => p.r), lo = Math.floor((Math.min(...rs) - 40) / 50) * 50, hi = Math.ceil((Math.max(...rs, ...ticks.map((t) => t.at)) + 20) / 50) * 50;
+/** One line, with a readout that follows the pointer. points: [{ r }], ticks: [{ id, at, name }]. */
+export function LineChart({ title, points, name, ticks = [], unit = '', min, max }) {
+  const W = 600, H = 200, rs = points.map((p) => p.r), lo = min ?? Math.floor((Math.min(...rs) - 40) / 50) * 50, hi = max ?? Math.ceil((Math.max(...rs, ...ticks.map((t) => t.at)) + 20) / 50) * 50;
   const x = (i) => (points.length < 2 ? 0 : (i / (points.length - 1)) * W), y = (v) => H - ((v - lo) / (hi - lo)) * H;
   const h = useHover(points.length, x, W), k = h.i ?? points.length - 1;
   return (
     <figure className="chart tall">
-      <figcaption>Rating after each rated game <span className="num">{k ? `Game ${k}` : 'Start'}: {points[k].r}</span></figcaption>
+      <figcaption>{title} <span className="num">{name(k)}: {points[k].r}{unit}</span></figcaption>
       <div className="plotwrap">
-        <svg ref={h.ref} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`Rating from ${rs[0]} to ${rs.at(-1)}`} onPointerMove={(e) => h.setI(h.at(e))} onPointerLeave={() => h.setI(null)}>
+        <svg ref={h.ref} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`${title}: from ${rs[0]}${unit} to ${rs.at(-1)}${unit}`} onPointerMove={(e) => h.setI(h.at(e))} onPointerLeave={() => h.setI(null)}>
           {ticks.map((t) => <line key={t.id} x1="0" x2={W} y1={y(t.at)} y2={y(t.at)} className="grid" />)}
           <path d={points.map((p, i) => `${i ? 'L' : 'M'}${x(i)} ${y(p.r)}`).join('')} className="line" />{h.i != null && <line x1={x(k)} x2={x(k)} y1="0" y2={H} className="cross" />}
         </svg>
         <i className="dot" style={{ left: `${(x(k) / W) * 100}%`, top: `${(y(points[k].r) / H) * 100}%` }} />
-        {ticks.map((t) => <span key={t.id} className="tick" style={{ top: `${(y(t.at) / H) * 100}%` }}>{t.at}: {t.name}</span>)}
+        {ticks.map((t) => <span key={t.id} className="tick" style={{ top: `${(y(t.at) / H) * 100}%` }}>{t.name}</span>)}
       </div>
     </figure>
   );

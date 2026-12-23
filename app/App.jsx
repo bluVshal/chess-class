@@ -4,12 +4,14 @@ import { useStore } from './store.js';
 import { go, useRoute } from './router.js';
 import { ALL, KINDS, nextUnlock } from './lib/unlocks.js';
 import { START_LEVELS } from './lib/elo.js';
+import { currentUser } from './lib/auth.js';
+import Login from './pages/Login.jsx';
 import Coach from './components/Coach.jsx';
 import { Icon, Swatch } from './components/bits.jsx';
 
 const pages = {
   '': lazy(() => import('./pages/Channel.jsx')), watch: lazy(() => import('./pages/Watch.jsx')), play: lazy(() => import('./pages/Play.jsx')),
-  review: lazy(() => import('./pages/Review.jsx')), puzzles: lazy(() => import('./pages/Puzzles.jsx')), progress: lazy(() => import('./pages/Progress.jsx')), locker: lazy(() => import('./pages/Locker.jsx')),
+  review: lazy(() => import('./pages/Review.jsx')), puzzles: lazy(() => import('./pages/Puzzles.jsx')), progress: lazy(() => import('./pages/Progress.jsx')), locker: lazy(() => import('./pages/Locker.jsx')), account: lazy(() => import('./pages/Account.jsx')),
 };
 const NAV = [['', 'Lessons', 'lessons'], ['play', 'Play', 'play'], ['puzzles', 'Puzzles', 'puzzles'], ['progress', 'Progress', 'progress'], ['locker', 'Locker', 'locker']];
 
@@ -81,10 +83,12 @@ function Search() {
   );
 }
 
+const user = currentUser(); // fixed until the page reloads
 export default function App() {
   const { page } = useRoute();
   const onboarded = useStore((s) => s.onboarded), rating = useStore((s) => s.rating), peak = useStore((s) => s.peak);
   useEffect(() => { scrollTo(0, 0); }, [page]);
+  if (!user) return <Login />;
   if (!onboarded) return <Onboarding />;
   const Page = pages[page] ?? pages[''];
   const next = nextUnlock(peak);
@@ -95,6 +99,7 @@ export default function App() {
         <a className="brand" href="#/"><Icon name="knight" /><span>Hobbs on Chess</span></a>
         <Search />
         <a className="rating-chip" href="#/progress" title={next ? `Next unlock at ${next.at}: ${next.name}` : 'Everything is unlocked'}><small>Rating</small><b className="num">{rating}</b></a>
+        <a className="user-chip" href="#/account" aria-label={`Account: ${user.name}`}><Icon name="account" /><span>{user.name}</span></a>
       </header>
       <nav className="rail" aria-label="Main">{NAV.map(([p, name, icon]) => <a key={p} href={`#/${p}`} aria-current={(page === p || (p === '' && page === 'watch') || (p === 'play' && page === 'review')) ? 'page' : undefined}><Icon name={icon} /><span>{name}</span></a>)}</nav>
       <main id="main" tabIndex={-1}><Guard at={page}><Suspense fallback={<div className="empty muted">Loading…</div>}><Page /></Suspense></Guard></main>

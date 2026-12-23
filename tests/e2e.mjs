@@ -11,8 +11,11 @@ const puzzles = JSON.parse(readFileSync(new URL('../app/data/puzzles.json', impo
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const profile = (over = {}) => ({ onboarded: true, rating: 640, peak: 640, startRating: 600, ratedGames: 3, history: [600, 620, 611, 640].map((r, i) => ({ t: i, r })), puzzleRating: 700, puzzleCount: 0, puzzles: {}, equipped: { board: 'vinyl', pieces: 'plastic', backdrop: 'hall' }, watched: {}, games: [], current: null, unlocked: [], voice: false, view: 'angle', ...over });
 
+const outside = new Set();
 async function open(path, state, viewport = { width: 1440, height: 900 }) {
   const ctx = await browser.newContext({ viewport });
+  ctx.on('request', (r) => { if (/^http/.test(r.url()) && new URL(r.url()).origin !== base) outside.add(r.url()); });
+  if (state) await ctx.addInitScript(() => { if (!localStorage.getItem('test-seeded')) { localStorage.setItem('test-seeded', '1'); localStorage.setItem('hobbs-session', 'guest'); } });
   if (state) await ctx.addInitScript((s) => { if (!localStorage.getItem('hobbs-on-chess')) localStorage.setItem('hobbs-on-chess', JSON.stringify({ state: s, version: 1 })); }, state);
   const page = await ctx.newPage();
   page.setDefaultTimeout(12000);
@@ -31,6 +34,7 @@ const wide = (p) => p.evaluate(() => document.documentElement.scrollWidth - inne
 const scenarios = {
   async lesson() {
     const p = await open('');
+    await p.getByRole('button', { name: 'Continue without signing in' }).click(); await p.getByText('Hello, I’m Coach Hobbs').waitFor();
     await p.waitForTimeout(700); await p.shot('01-onboarding');
     await p.getByRole('button', { name: /New to chess/ }).click();
     await p.waitForTimeout(900); await p.shot('02-channel');
@@ -107,7 +111,7 @@ const scenarios = {
     await p.getByText(/Puzzle rating up/).waitFor();
     await p.getByRole('button', { name: 'Next puzzle' }).click(); await p.waitForTimeout(1500);
     await p.getByRole('button', { name: 'Show the answer' }).click(); await p.getByText(/The answer is/).waitFor();
-    assert.equal((await p.saved()).puzzleCount, 2);
+    { const s = await p.saved(); assert.equal(s.puzzleCount, 2); assert.equal(Object.values(s.activity)[0].puzzles, 2); }
     return p;
   },
   async locker() {
@@ -120,6 +124,50 @@ const scenarios = {
     await p.goto(`${base}/#/progress`); await p.getByText('Your plan at 640').waitFor(); await p.waitForTimeout(400); await p.shot('15-progress');
     return p;
   },
+  async account() {
+    const p = await open('progress', profile({ rating: 655 }));
+    await p.getByRole('link', { name: 'Account: Guest' }).click(); await p.getByRole('button', { name: 'Sign in or create a profile' }).click();
+    await p.getByText('Create your profile').waitFor();
+    { const form = await p.locator('.login-form').boundingBox(), rows = await Promise.all((await p.locator('.login-form .option').all()).map((x) => x.boundingBox()));
+      assert.equal(rows.length, 3); rows.forEach((r, i) => assert.ok(r.x >= form.x && (!i || r.y >= rows[i - 1].y + rows[i - 1].height), 'checkboxes are stacked inside the form')); }
+    await p.waitForTimeout(300); await p.shot('17-login');
+    const fill = async (pw) => { await p.getByLabel('Name', { exact: true }).fill('Sam'); await p.getByLabel('Password', { exact: true }).fill(pw); };
+    await fill('sample-pass-1'); await p.getByRole('button', { name: 'Create profile' }).click();
+    await p.getByRole('link', { name: 'Account: Sam' }).waitFor(); assert.equal(await p.locator('.rating-chip b').textContent(), '655');
+    await p.getByRole('link', { name: 'Account: Sam' }).click(); await p.getByText('Signed in as Sam').waitFor(); await p.shot('18-account');
+    const [dl] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Download a backup' }).click()]);
+    const b = JSON.parse(readFileSync(await dl.path(), 'utf8')); assert.equal(b.state.rating, 655);
+    b.state.rating = 660;
+    const file = p.locator('input[type=file]');
+    await file.setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('hello') }); await p.getByText('not a backup').waitFor();
+    await file.setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(b)) });
+    // A second tab on the same profile must follow the change, not overwrite it later.
+    const tab = await p.context().newPage(); await tab.goto(`${base}/#/locker`); await tab.getByRole('button', { name: 'Navy vinyl' }).waitFor();
+    await p.getByRole('button', { name: 'Replace my progress' }).click(); await p.getByText('Backup restored').waitFor();
+    await tab.waitForFunction(() => document.querySelector('.rating-chip b').textContent === '660'); await tab.getByRole('button', { name: 'Navy vinyl' }).click();
+    await p.waitForTimeout(400);
+    const all = await p.evaluate(() => Object.fromEntries(Object.entries(localStorage))), mine = Object.keys(all).find((k) => k.startsWith('hobbs-on-chess:'));
+    const s = JSON.parse(all[mine]).state; assert.equal(s.rating, 660); assert.equal(s.equipped.board, 'navy');
+    assert.equal(JSON.parse(all['hobbs-on-chess']).state.rating, 655, 'guest progress untouched'); assert.ok(!JSON.stringify(all).includes('sample-pass-1'));
+    await tab.close();
+    await p.getByRole('button', { name: 'Sign out' }).click(); await p.getByText('Welcome back').waitFor();
+    await fill('wrong-pass'); await p.getByRole('button', { name: 'Sign in', exact: true }).click(); await p.getByText('do not match').waitFor();
+    await fill('sample-pass-1'); await p.getByRole('button', { name: 'Sign in', exact: true }).click(); await p.getByText('Signed in as Sam').waitFor();
+    return p;
+  },
+  async stats() {
+    const seen = {}; puzzles.filter((x) => x.rating < 900).slice(0, 60).forEach((x, i) => { seen[x.id] = i % 3 ? 1 : 0; });
+    const games = Array.from({ length: 8 }, (_, i) => ({ id: String(i + 1), date: i, color: 'w', elo: 650, rated: true, sans: ['e4'], result: 'win', reason: 'by resignation', delta: 5, before: 640,
+      report: { accuracy: 84 - i * 3, improvements: [], moments: [], strengths: [], puzzles: [], moves: ['opening', 'middlegame', 'endgame'].flatMap((phase, k) => Array.from({ length: 12 }, () => ({ san: 'e4', color: 'w', phase, drop: 2 + k * 2 + i * 0.4 }))) } }));
+    const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const p = await open('progress', profile({ puzzles: seen, puzzleCount: 60, games, activity: { [day]: { puzzles: 4, lessons: 1, games: 0 } } }));
+    await p.getByText('4 of 10').waitFor(); await p.getByText('Accuracy in each reviewed game').waitFor(); assert.ok(await p.getByText(/on earlier games/).count());
+    await p.waitForTimeout(400); if (out) await p.screenshot({ path: `${out}/19-progress.png`, fullPage: true });
+    console.log('  saved data size:', await p.evaluate(() => Math.round(localStorage.getItem('hobbs-on-chess').length / 1024)), 'KB');
+    await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(400); assert.ok((await wide(p)) <= 0); if (out) await p.screenshot({ path: `${out}/20-progress-mobile.png`, fullPage: true });
+    await p.setViewportSize({ width: 1440, height: 900 }); await p.goto(`${base}/#/`); await p.waitForTimeout(1200); await p.shot('21-home');
+    return p;
+  },
   async mobile() {
     const p = await open('', profile(), { width: 390, height: 844 });
     const pages = ['', 'watch/fork', 'play', 'puzzles', 'progress', 'locker'];
@@ -128,9 +176,13 @@ const scenarios = {
   },
 };
 let failed = 0;
-await Promise.all(Object.entries(scenarios).filter(([n]) => !only || only.split(',').includes(n)).map(async ([name, run]) => {
+const queue = Object.entries(scenarios).filter(([n]) => !only || only.split(',').includes(n));
+const runOne = async ([name, run]) => {
   const t = Date.now();
-  try { const p = await run(); assert.deepEqual([...new Set(p.problems)], [], 'console is clean'); console.log(`ok   ${name} (${((Date.now() - t) / 1000).toFixed(0)} s)`); } catch (e) { failed++; console.log(`FAIL ${name}: ${e.message.slice(0, 900)}`); }
-}));
+  try { const p = await run(); assert.deepEqual([...new Set(p.problems)], [], 'console is clean'); await p.context().close(); console.log(`ok   ${name} (${((Date.now() - t) / 1000).toFixed(0)} s)`); } catch (e) { failed++; console.log(`FAIL ${name}: ${e.message.slice(0, 900)}`); }
+};
+// Four at a time: each page runs a 3D scene, and more than that starves them all.
+await Promise.all(Array.from({ length: 4 }, async () => { while (queue.length) await runOne(queue.shift()); }));
+if (outside.size) { failed++; console.log('FAIL requests left the site:', [...outside]); } else console.log('ok   no requests to other sites');
 await browser.close();
 process.exit(failed ? 1 : 0);

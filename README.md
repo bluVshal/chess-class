@@ -19,7 +19,11 @@ A chess channel, sandbox and coach in the browser. React, Three.js (react-three-
 | Bot strength | `app/lib/engine.js` (`pickWeakMove`) and `app/pages/Play.jsx` |
 | Puzzles | `app/data/puzzles.json`, rebuilt with `scripts/build-puzzles.mjs` |
 
-Progress is stored in the browser (`localStorage`), so it belongs to one browser on one device.
+## Profiles and saved data
+
+The sign-in (`app/lib/auth.js`) is a sample. Profiles and progress are stored in the browser's `localStorage`; there is no server.
+It separates learners who share a computer, but anyone who can open the browser's developer tools can read or change the data.
+Use Account > Download a backup to keep a copy. For real accounts, replace `register` and `signIn` with calls to a server.
 
 ## Licences
 

@@ -8,7 +8,7 @@ import { useStore } from '../store.js';
 import { clock, compile, frameAt, stepAt } from '../lib/episode.js';
 
 const speech = typeof speechSynthesis === 'undefined' ? null : speechSynthesis;
-const pickVoice = () => { const v = speech?.getVoices() ?? []; return v.find((x) => /en-GB/i.test(x.lang) && x.localService) ?? v.find((x) => /^en/i.test(x.lang)); };
+const pickVoice = () => { const v = speech?.getVoices() ?? []; return v.find((x) => /en-GB/i.test(x.lang) && x.localService) ?? v.find((x) => /^en/i.test(x.lang) && x.localService) ?? v.find((x) => /^en/i.test(x.lang)); };
 
 /** The "video" player: a GSAP timeline over a compiled lesson, with a live board you can answer on. */
 export default function Player({ lesson, startAt = 0, onProgress, onEnd, seekRef }) {
