@@ -10,6 +10,7 @@ export default function Coach({ talking = false, mood = 'calm' }) {
   useLayoutEffect(() => {
     const mm = gsap.matchMedia(ref);
     mm.add('(prefers-reduced-motion: no-preference)', () => {
+      gsap.set('.lid', { scaleY: 0, opacity: 1, svgOrigin: '10 -76' });
       gsap.to('.lid', { scaleY: 1, duration: 0.08, yoyo: true, repeat: 1, repeatDelay: 0.05, delay: 1, onComplete() { this.delay(2 + Math.random() * 3).restart(true); } });
       gsap.to('.head', { rotation: 1.5, duration: 2.6, yoyo: true, repeat: -1, ease: 'sine.inOut', transformOrigin: '30% 100%' });
     });
@@ -34,7 +35,7 @@ export default function Coach({ talking = false, mood = 'calm' }) {
         <path d="M-4-101L6-87L-1-87Z" fill="#b87f42" />
         <ellipse cx="31" cy="-54" rx="1.700" ry="1.300" fill="#6d4120" />
         <circle cx="10" cy="-69" r="6.400" fill="#fffaf0" /><circle cx={mood === 'think' ? 9 : 12} cy={mood === 'think' ? -71 : -68.500} r="3.200" fill="#1c1c1b" /><circle cx="13" cy="-70" r="1" fill="#fff" />
-        <path className="lid" d="M3.400-69a6.600 6.600 0 0 1 13.200 0v6h-13.200z" fill="#c98f4f" style={{ transform: 'scaleY(0)', transformOrigin: '10px -76px' }} />
+        <path className="lid" d="M3.400-69a6.600 6.600 0 0 1 13.200 0v6h-13.200z" fill="#c98f4f" opacity="0" />
         <path className="brow" d={mood === 'happy' ? 'M3-78Q10-84 17-77' : 'M3-79Q10-82 17-77'} stroke="#6d4120" strokeWidth="2.600" fill="none" strokeLinecap="round" />
       </g>
       <path d="M-27-20h52l-3 9h-46z" fill="#1f6b45" /><path d="M6-12l7 0l3 17l-7-3l-6 4z" fill="#17553a" />
