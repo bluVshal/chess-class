@@ -17,6 +17,7 @@ A chess channel, sandbox and coach in the browser. React, Three.js (react-three-
 | Unlockable items and their ratings | `app/lib/unlocks.js`, looks in `app/three/textures.js` and `app/three/pieces.js` |
 | What the coach says after a game | `app/lib/analysis.js` |
 | Bot strength | `app/lib/engine.js` (`pickWeakMove`) and `app/pages/Play.jsx` |
+| Light and dark colours | The two lists at the top of `app/styles.css` |
 | Puzzles | `app/data/puzzles.json`, rebuilt with `scripts/build-puzzles.mjs` |
 
 ## Profiles and saved data

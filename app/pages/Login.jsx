@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { continueAsGuest, guestHasProgress, hasAccounts, register, signIn } from '../lib/auth.js';
+import ThemeSwitch from '../components/ThemeSwitch.jsx';
 import Coach from '../components/Coach.jsx';
 
 export default function Login() {
@@ -15,6 +16,7 @@ export default function Login() {
   const swap = () => { setMode(creating ? 'in' : 'new'); setError(''); setPassword(''); };
   return (
     <main className="onboard login">
+      <ThemeSwitch />
       <div className="onboard-coach"><Coach /></div>
       <div>
         <h1>{creating ? 'Create your profile' : 'Welcome back'}</h1>

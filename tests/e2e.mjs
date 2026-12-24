@@ -29,6 +29,22 @@ async function open(path, state, viewport = { width: 1440, height: 900 }) {
   page.saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('hobbs-on-chess')).state);
   return page;
 }
+/** Text on the page whose contrast with the solid colour behind it is below the WCAG AA level. */
+const faint = (p) => p.evaluate(() => {
+  const rgb = (c) => { const m = c.match(/[\d.]+/g).map(Number); return { c: m.slice(0, 3), a: m[3] ?? 1 }; };
+  const lum = (c) => { const [r, g, b] = c.map((v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const bad = new Set();
+  for (const e of document.querySelectorAll('body *')) {
+    if (e.closest('svg, .thumb, .board3d, :disabled') || !e.checkVisibility({ opacityProperty: true })) continue;
+    const field = /INPUT|SELECT/.test(e.tagName) && !['checkbox', 'range', 'file'].includes(e.type);
+    if (!field && ![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+    let b = e, bg; while (b && !(bg = rgb(getComputedStyle(b).backgroundColor)).a) b = b.parentElement;
+    const s = getComputedStyle(e), size = parseFloat(s.fontSize), need = size >= 24 || (size >= 18.6 && s.fontWeight >= 700) ? 3 : 4.5;
+    const [x, y] = [lum(rgb(s.color).c), lum(b ? bg.c : [255, 255, 255])].sort((m, n) => n - m), ratio = (x + 0.05) / (y + 0.05);
+    if (ratio < need) bad.add(`${e.tagName}.${e.className} "${(e.textContent || e.placeholder || '').trim().slice(0, 24)}" ${ratio.toFixed(1)}`);
+  }
+  return [...bad];
+});
 const wide = (p) => p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 
 const scenarios = {
@@ -166,6 +182,33 @@ const scenarios = {
     console.log('  saved data size:', await p.evaluate(() => Math.round(localStorage.getItem('hobbs-on-chess').length / 1024)), 'KB');
     await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(400); assert.ok((await wide(p)) <= 0); if (out) await p.screenshot({ path: `${out}/20-progress-mobile.png`, fullPage: true });
     await p.setViewportSize({ width: 1440, height: 900 }); await p.goto(`${base}/#/`); await p.waitForTimeout(1200); await p.shot('21-home');
+    return p;
+  },
+  async theme() {
+    const seen = {}; puzzles.slice(0, 40).forEach((x, i) => { seen[x.id] = i % 3 ? 1 : 0; });
+    const loss = { id: '7', date: 1, color: 'w', elo: 700, rated: true, sans: ['f3', 'e5', 'g4', 'Qh4#'], result: 'loss', reason: 'by checkmate', delta: -9, before: 649 };
+    const p = await open('', profile({ puzzles: seen, games: [loss] }));
+    const mode = () => p.evaluate(() => document.documentElement.dataset.theme), low = [];
+    assert.equal(await mode(), 'light', 'follows the system by default');
+    await p.emulateMedia({ colorScheme: 'dark' }); await p.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+    await p.emulateMedia({ colorScheme: 'light' }); await p.waitForFunction(() => document.documentElement.dataset.theme === 'light');
+    for (const want of ['light', 'dark']) {
+      if (await mode() !== want) await p.getByRole('switch', { name: 'Dark theme' }).click();
+      for (const x of ['review/7', '', 'watch/fork', 'play', 'puzzles', 'progress', 'locker', 'account']) {
+        await p.goto(`${base}/#/${x}`);
+        if (x === 'review/7') { await p.getByText('What to work on').waitFor(); await p.locator('.moments button').first().click(); }
+        await p.waitForTimeout(700); assert.equal(await mode(), want);
+        if (want === 'dark') await p.shot(`22-dark-${x.replace('/', '-') || 'home'}`);
+        low.push(...(await faint(p)).map((t) => `${want} /${x}: ${t}`));
+      }
+    }
+    await p.reload(); assert.equal(await mode(), 'dark', 'choice survives a reload');
+    await p.goto(`${base}/#/account`); await p.getByRole('button', { name: /Sign in or create/ }).click(); await p.getByText('Create your profile').waitFor();
+    assert.equal(await mode(), 'dark'); await p.shot('22-dark-login'); low.push(...(await faint(p)).map((t) => `login: ${t}`));
+    await p.getByRole('switch', { name: 'Dark theme' }).click(); assert.equal(await mode(), 'light'); low.push(...(await faint(p)).map((t) => `light login: ${t}`));
+    assert.deepEqual(low, [], 'all text is readable');
+    await p.evaluate(() => { const x = document.createElement('p'); x.textContent = 'too faint'; x.style.cssText = 'color:#999;background:#aaa'; document.querySelector('main').append(x); });
+    assert.ok((await faint(p)).some((t) => t.includes('too faint')), 'the contrast check can fail');
     return p;
   },
   async mobile() {

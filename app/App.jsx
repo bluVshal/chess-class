@@ -6,6 +6,7 @@ import { ALL, KINDS, nextUnlock } from './lib/unlocks.js';
 import { START_LEVELS } from './lib/elo.js';
 import { currentUser } from './lib/auth.js';
 import Login from './pages/Login.jsx';
+import ThemeSwitch from './components/ThemeSwitch.jsx';
 import Coach from './components/Coach.jsx';
 import { Icon, Swatch } from './components/bits.jsx';
 
@@ -31,6 +32,7 @@ function Onboarding() {
   useLayoutEffect(() => { const c = gsap.context(() => { gsap.matchMedia().add('(prefers-reduced-motion: no-preference)', () => { gsap.from('.level', { y: 18, autoAlpha: 0, stagger: 0.07, duration: 0.45, ease: 'power2.out' }); }); }, ref); return () => c.revert(); }, []);
   return (
     <main className="onboard" ref={ref}>
+      <ThemeSwitch />
       <div className="onboard-coach"><Coach talking={false} /></div>
       <div>
         <h1>Hello, I’m Coach Hobbs.</h1>
@@ -77,7 +79,7 @@ function Search() {
   useEffect(() => { if (page !== '') setQ(''); }, [page]);
   return (
     <form className="search" role="search" onSubmit={(e) => { e.preventDefault(); go(q.trim() ? `/?q=${encodeURIComponent(q.trim())}` : '/'); }}>
-      <input type="search" aria-label="Search lessons" placeholder="Search lessons" value={q} onChange={(e) => { setQ(e.target.value); if (!e.target.value && query.q) go('/'); }} />
+      <input type="search" aria-label="Search lessons" placeholder="Search" value={q} onChange={(e) => { setQ(e.target.value); if (!e.target.value && query.q) go('/'); }} />
       <button aria-label="Search"><Icon name="search" /></button>
     </form>
   );
@@ -98,6 +100,7 @@ export default function App() {
       <header className="top">
         <a className="brand" href="#/"><Icon name="knight" /><span>Hobbs on Chess</span></a>
         <Search />
+        <ThemeSwitch />
         <a className="rating-chip" href="#/progress" title={next ? `Next unlock at ${next.at}: ${next.name}` : 'Everything is unlocked'}><small>Rating</small><b className="num">{rating}</b></a>
         <a className="user-chip" href="#/account" aria-label={`Account: ${user.name}`}><Icon name="account" /><span>{user.name}</span></a>
       </header>
