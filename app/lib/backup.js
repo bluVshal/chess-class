@@ -54,5 +54,6 @@ export function readBackup(raw) {
     games: list(s.games).map(game).filter(Boolean).slice(0, 20), current: board(s.current), unlocked: [],
     activity: Object.fromEntries(Object.entries(obj(s.activity)).filter(([k]) => /^\d{4}-\d\d-\d\d$/.test(k)).map(([k, v]) => [k, { puzzles: day(v?.puzzles), lessons: day(v?.lessons), games: day(v?.games) }])),
     voice: s.voice !== false, view: s.view === 'top' ? 'top' : 'angle',
+    seat: num(s.seat?.az, -3.2, 3.2) && num(s.seat?.pol, 0, 1.25) ? { az: s.seat.az, pol: s.seat.pol } : null,
   };
 }

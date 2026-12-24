@@ -3,6 +3,7 @@ import { SILHOUETTE } from '../three/shapes.js';
 import { backdropCanvas, boardCanvas } from '../three/textures.js';
 
 const P = {
+  turnLeft: 'M4 12a8 8 0 1 0 2.700-6L4 8.500M4 3.500v5h5', turnRight: 'M20 12a8 8 0 1 1-2.700-6L20 8.500M20 3.500v5h-5', up: 'M6 15l6-6 6 6', down: 'M6 9l6 6 6-6',
   sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M19 5l-1.4 1.4M6.4 17.6L5 19', moon: 'M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.500 10.500z',
   account: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21q0-6 8-6t8 6',
   lessons: 'M3 5h18v14H3zM10 9v6l5-3z', play: 'M4 4h16v16H4zM4 12h16M12 4v16', puzzles: 'M9 4h6v4a2 2 0 1 0 0 4h5v8H4v-8h3a2 2 0 1 0 2-4z', progress: 'M4 19h16M5 15l4-4 4 2 6-7',

@@ -99,7 +99,7 @@ export default function Player({ lesson, startAt = 0, onProgress, onEnd, seekRef
     <div className="player" ref={box} onKeyDown={keys} tabIndex={0} aria-label={`Lesson player: ${lesson.title}`}>
       <div className="screen">
         <Board3D fen={ask ? ask.ask.fen : f.fen} theme={theme} view="angle" flip={!!flip} last={ask ? null : f.last} arrows={ask ? [] : f.arrows} mark={ask ? [] : f.mark}
-          movable={ask ? ask.ask.fen.split(' ')[1] : null} onMove={answer} label={`Board for ${lesson.title}. ${s.say}`} />
+          movable={ask ? ask.ask.fen.split(' ')[1] : undefined} onMove={answer} label={`Board for ${lesson.title}. ${s.say}`} />
         {!playing && !ask && <button className="big-play" onClick={play} aria-label={ended ? 'Watch again' : 'Play lesson'}><Icon name="go" /></button>}
         <div className="pip"><Coach talking={talking} mood={ask ? 'think' : 'calm'} /></div>
       </div>

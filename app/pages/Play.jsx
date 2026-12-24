@@ -107,11 +107,11 @@ function Game() {
   const resign = () => { if (sans.length < 2) { useStore.setState({ current: null }); return; } if (!confirm) { setConfirm(true); return; } const id = useStore.getState().finish('loss', 'by resignation'); go(`/review/${id}`); };
 
   const text = over ? `${{ win: 'You won', loss: 'You lost', draw: 'A draw' }[over[0]]} ${over[1]}. Let’s go through it.`
-    : note?.text ?? (sans.length < 2 && mine ? 'Good luck. Centre first, then get your pieces out.' : mine ? (chess.inCheck() ? 'You are in check.' : 'Your move.') : 'Thinking…');
+    : note?.text ?? (sans.length < 2 && mine ? 'Good luck. Centre first, then get your pieces out. Drag the board if you’d like to sit somewhere else.' : mine ? (chess.inCheck() ? 'You are in check.' : 'Your move.') : 'Thinking…');
   const rows = []; for (let i = 0; i < sans.length; i += 2) rows.push(sans.slice(i, i + 2));
   return (
     <div className="table">
-      <div className="board-box"><Board3D fen={fen} theme={theme} view={view} flip={flip} last={last && [last.from, last.to]} arrows={arrow} movable={mine && !over ? color : null} onMove={move} label={`Your game. ${last ? `Last move ${last.san}.` : ''} ${mine ? 'Your move.' : ''}`} /><Promotion move={promo} onPick={(m) => move({ ...m, needsChoice: false })} onCancel={() => setPromo(null)} /></div>
+      <div className="board-box"><Board3D remember fen={fen} theme={theme} view={view} flip={flip} last={last && [last.from, last.to]} arrows={arrow} movable={mine && !over ? color : null} onMove={move} label={`Your game. ${last ? `Last move ${last.san}.` : ''} ${mine ? 'Your move.' : ''}`} /><Promotion move={promo} onPick={(m) => move({ ...m, needsChoice: false })} onCancel={() => setPromo(null)} /></div>
       <div className="side">
         <div className="versus"><b>{rated ? 'Rated' : 'Practice'} game against <span className="num">{elo}</span></b><span className="muted">You have {color === 'w' ? 'White' : 'Black'}</span></div>
         <div className={`bubble ${note?.warn ? 'warn' : ''}`}><Coach talking={!!note && !over} mood={mine ? 'calm' : 'think'} /><p aria-live="polite">{text}</p></div>
@@ -120,7 +120,7 @@ function Game() {
         <MoveInput chess={chess} onMove={move} disabled={!mine || !!over} />
         <div className="actions">
           {!rated && <><button className="btn" onClick={hint} disabled={!mine || !!over}>Hint</button><button className="btn" onClick={undo} disabled={!mine || sans.length < 2 || !!over}>Take back</button></>}
-          <button className="btn" onClick={() => useStore.setState({ view: view === 'top' ? 'angle' : 'top' })}><Icon name="view" />{view === 'top' ? 'Angled view' : 'View from above'}</button>
+          <button className="btn" onClick={() => useStore.setState({ view: view === 'top' ? 'angle' : 'top', seat: null })}><Icon name="view" />{view === 'top' ? 'Angled view' : 'View from above'}</button>
           <button className="btn" onClick={() => setFlip(!flip)}><Icon name="flip" />Flip</button>
           <button className={confirm ? 'btn danger' : 'btn'} onClick={resign} onBlur={() => setConfirm(false)} disabled={!!over}>{sans.length < 2 ? 'Cancel game' : confirm ? 'Yes, resign' : 'Resign'}</button>
         </div>

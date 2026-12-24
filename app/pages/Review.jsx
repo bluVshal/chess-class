@@ -58,7 +58,7 @@ function GameReview({ game }) {
   return (
     <div className="review">
       <div className="review-board">
-        <div className="board-box"><Board3D fen={at.fen} theme={theme} view="angle" flip={color === 'b'} last={at.last} arrows={arrows} label={`Review board. ${focus ? focus.text : at.san ?? 'Start position'}`} /></div>
+        <div className="board-box"><Board3D remember fen={at.fen} theme={theme} view="angle" flip={color === 'b'} last={at.last} arrows={arrows} label={`Review board. ${focus ? focus.text : at.san ?? 'Start position'}`} /></div>
         <div className="stepper"><button className="icon-btn" aria-label="Previous move" onClick={() => jump((focus ? focus.ply : ply) - 1)}><Icon name="prev" /></button><span className="num">{focus ? `Before ${no(focus.ply)} ${focus.san}` : ply ? `${no(ply - 1)} ${sans[ply - 1]}` : 'Start'}</span><button className="icon-btn" aria-label="Next move" onClick={() => jump((focus ? focus.ply : ply) + 1)}><Icon name="next" /></button></div>
         {report && <WinGraph win={report.whiteWin} moves={report.moves} ply={focus ? focus.ply + 1 : ply} onPick={jump} marks={report.moments} />}
       </div>

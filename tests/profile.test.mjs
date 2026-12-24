@@ -31,7 +31,8 @@ test('backup: round trip, and hostile files are cleaned or refused', () => {
   const r = readBackup(makeBackup(s));
   assert.deepEqual(r.games, [g]); assert.equal(r.peak, 800); assert.equal(r.equipped.board, 'maple'); assert.deepEqual(r.activity, s.activity);
   const bad = readBackup(makeBackup({ rating: 500, equipped: { board: 'nope' }, games: [{ ...g, sans: ['Zz9'] }, { ...g, report: { moves: 'x' } }, null], watched: { ghost: { t: 1 } }, puzzles: [1], current: 7 }));
-  assert.equal(bad.equipped.board, 'vinyl'); assert.equal(bad.games.length, 1); assert.equal(bad.games[0].report, undefined); assert.deepEqual(bad.watched, {}); assert.equal(bad.current, null);
+  assert.equal(bad.equipped.board, 'vinyl'); assert.equal(bad.games.length, 1); assert.equal(bad.games[0].report, undefined); assert.deepEqual(bad.watched, {}); assert.equal(bad.current, null); assert.equal(bad.seat, null);
+  assert.equal(readBackup(makeBackup({ rating: 500, seat: { az: 'x', pol: 9 } })).seat, null); assert.deepEqual(readBackup(makeBackup({ rating: 500, seat: { az: 1, pol: 1 } })).seat, { az: 1, pol: 1 });
   for (const x of ['', '{}', 'null', '{"app":"hobbs-on-chess","version":1,"state":{"rating":"9"}}']) assert.throws(() => readBackup(x), /not a backup/);
 });
 test('daily activity and plan', () => {

@@ -4,6 +4,7 @@ import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { Chess } from 'chess.js';
+import { PerspectiveCamera, Vector3 } from 'three';
 
 const base = process.env.URL ?? 'http://localhost:4173', out = process.argv[2], only = process.argv[3];
 if (out) mkdirSync(out, { recursive: true });
@@ -209,6 +210,41 @@ const scenarios = {
     assert.deepEqual(low, [], 'all text is readable');
     await p.evaluate(() => { const x = document.createElement('p'); x.textContent = 'too faint'; x.style.cssText = 'color:#999;background:#aaa'; document.querySelector('main').append(x); });
     assert.ok((await faint(p)).some((t) => t.includes('too faint')), 'the contrast check can fail');
+    return p;
+  },
+  async rotate() {
+    const p = await open('play', profile({ current: { elo: 600, rated: true, color: 'w', sans: [] } }));
+    const canvas = p.locator('.board3d canvas'), seat = async () => (await p.saved()).seat, settle = () => p.waitForTimeout(1000);
+    // Where a square is on screen right now, from the camera the page reports.
+    const at = async (sq) => {
+      const b = await canvas.boundingBox(), [x, y, z, ty] = (await canvas.getAttribute('data-camera')).split(' ').map(Number), c = new PerspectiveCamera(38, b.width / b.height, 0.1, 100);
+      c.position.set(x, y, z); c.lookAt(0, ty, 0); c.updateMatrixWorld();
+      const v = new Vector3(sq.charCodeAt(0) - 100.5, 0.05, 4.5 - sq[1]).project(c); return [b.x + ((v.x + 1) / 2) * b.width, b.y + ((1 - v.y) / 2) * b.height];
+    };
+    const drag = async ([x, y], [u, v], button = 'left') => { await p.mouse.move(x, y); await p.mouse.down({ button }); await p.mouse.move((x + u) / 2, (y + v) / 2, { steps: 5 }); await p.mouse.move(u, v, { steps: 5 }); await p.mouse.up({ button }); };
+    const plays = async (from, to, n) => { await drag(await at(from), await at(to)); await p.waitForFunction((k) => document.querySelectorAll('.moves b')[k]?.textContent, n * 2 + 1, { timeout: 15000 }); await settle(); };
+    await canvas.waitFor(); await settle();
+    const [x, y] = await at('d4');
+    await drag([x, y], [x + 190, y - 60]); await settle();
+    let s = await seat(); assert.ok(s.az < -1.3 && s.pol > 1, `turned to the side and lower: ${JSON.stringify(s)}`);
+    assert.equal((await p.saved()).current.sans.length, 0, 'turning the board plays no move'); await p.shot('23-side');
+    await plays('a2', 'a4', 0); assert.equal((await p.saved()).current.sans[0], 'a4', 'pieces drag correctly from the side');
+    assert.deepEqual(await seat(), s, 'moving a piece does not turn the board');
+    await p.reload(); await canvas.waitFor(); await settle(); assert.deepEqual(await seat(), s, 'seat is remembered');
+    const own = await at('b1'); await drag(own, [own[0] + 220, own[1]], 'right'); await settle();
+    assert.notDeepEqual(await seat(), s, 'right-drag turns the board even from a piece'); assert.equal((await p.saved()).current.sans.length, 2);
+    await p.getByRole('button', { name: 'Reset view' }).click(); await settle(); assert.equal(await seat(), null);
+    for (let i = 0; i < 4; i++) await p.getByRole('button', { name: 'Turn left' }).click();
+    for (let i = 0; i < 9; i++) await p.getByRole('button', { name: 'Look from higher' }).click();
+    await settle(); s = await seat(); assert.ok(Math.abs(Math.abs(s.az) - Math.PI) < 0.01 && s.pol < 0.01); await p.shot('24-far-side');
+    await p.getByRole('button', { name: 'Look from lower' }).click(); await p.getByRole('button', { name: 'Look from lower' }).click(); await settle();
+    await plays('h2', 'h3', 1); assert.equal((await p.saved()).current.sans[2], 'h3', 'pieces drag correctly from the far side');
+    // Touch: a swipe turns a watched board, while an up-and-down swipe still scrolls the page.
+    await p.setViewportSize({ width: 390, height: 700 }); await p.goto(`${base}/#/watch/fork`); await canvas.waitFor(); await settle();
+    const cdp = await p.context().newCDPSession(p), before = await canvas.getAttribute('data-camera');
+    const swipe = async (dx, dy) => { const t = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] }); await t('touchStart', 190, 300); for (let i = 1; i <= 8; i++) await t('touchMove', 190 + (dx * i) / 8, 300 + (dy * i) / 8); await t('touchEnd'); await settle(); };
+    await swipe(0, -150); assert.ok(await p.evaluate(() => scrollY) > 50, 'page scrolls'); assert.equal(await canvas.getAttribute('data-camera'), before);
+    await p.evaluate(() => scrollTo(0, 0)); await swipe(120, 0); assert.notEqual(await canvas.getAttribute('data-camera'), before, 'swipe turns the board'); await p.shot('25-mobile-turned');
     return p;
   },
   async mobile() {

@@ -14,7 +14,7 @@ const fresh = {
   equipped: { board: 'vinyl', pieces: 'plastic', backdrop: 'hall' },
   watched: {}, games: [], current: null, unlocked: [],
   activity: {}, // 'YYYY-MM-DD' -> { puzzles, lessons, games }
-  voice: true, view: 'angle',
+  voice: true, view: 'angle', seat: null, // { az, pol } once the player has turned the board
 };
 
 export const useStore = create(persist((set, get) => ({

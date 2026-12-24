@@ -5,6 +5,8 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { gsap } from 'gsap';
 import { Chess } from 'chess.js';
 import { BACKDROPS, BOARDS, RIM, SQ, backdropTexture, boardTexture } from './textures.js';
+import { useStore } from '../store.js';
+import { Icon } from '../components/bits.jsx';
 import { pieceGeometry, pieceMaterial } from './pieces.js';
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -115,30 +117,73 @@ function Stage({ theme, flip }) {
   );
 }
 
-function Rig({ view, flip, spin }) {
-  const { camera, size, invalidate } = useThree();
-  const s = useRef(null);
-  const aspect = size.width / size.height;
+const LOW = 1.25, HIGH = 0.001; // how far you can lean: almost level with the pieces, or straight above
+const lean = (v) => Math.min(LOW, Math.max(HIGH, v));
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+/**
+ * The player's seat. `seat` is { az, pol }: how far round from their own side they sit, and how far
+ * they lean back. null means the standard view. `pieceDrag` tells us when a drag belongs to a piece.
+ */
+function Rig({ view, flip, spin, seat, onSeat, onFar, pieceDrag, watched }) {
+  const { camera, size, gl, invalidate } = useThree();
+  const s = useRef(null), turning = useRef(null);
+  const aspect = size.width / size.height, home = flip ? Math.PI : 0;
+  const place = () => {
+    const { az, pol, r, y } = s.current;
+    const R = r * (1 + 0.14 * Math.abs(Math.sin(2 * az))); // step back a little when a corner points at you
+    camera.position.set(Math.sin(az) * Math.sin(pol) * R, y + Math.cos(pol) * R, Math.cos(az) * Math.sin(pol) * R);
+    camera.up.set(0, 1, 0); camera.lookAt(0, y, 0);
+    gl.domElement.dataset.camera = [...camera.position.toArray(), y].map((v) => v.toFixed(4)).join(' ');
+    invalidate();
+  };
+  const live = useRef({}); live.current = { place, home, onSeat, watched };
+
   useLayoutEffect(() => {
     const top = view === 'top', still = reduced();
-    const goal = { az: flip ? Math.PI : 0, pol: top ? 0.001 : 0.8, r: (top ? 14.6 : spin ? 16 : 14.2) * Math.max(1, (top ? 1 : 1.08) / aspect), y: top ? 0 : -0.35 };
-    const place = () => {
-      const { az, pol, r, y } = s.current;
-      camera.position.set(Math.sin(az) * Math.sin(pol) * r, y + Math.cos(pol) * r, Math.cos(az) * Math.sin(pol) * r);
-      camera.up.set(0, 1, 0); camera.lookAt(0, y, 0); invalidate();
+    const goal = { az: home + (seat?.az ?? 0), pol: seat?.pol ?? (top ? HIGH : 0.8), r: (top ? 14.6 : 14.2) * Math.max(1, (top ? 1 : 1.08) / aspect), y: top ? 0 : -0.35 };
+    if (s.current) goal.az += 2 * Math.PI * Math.round((s.current.az - goal.az) / (2 * Math.PI)); // take the short way round
+    onFar(Math.cos(goal.az) < -0.01);
+    if (!s.current) { s.current = goal; place(); } else gsap.to(s.current, { ...goal, duration: still ? 0 : 0.7, ease: 'power3.inOut', onUpdate: place, onComplete: place });
+    turning.current = spin && !seat && !still ? gsap.fromTo(s.current, { az: -0.45 }, { az: 0.45, duration: 9, ease: 'sine.inOut', yoyo: true, repeat: -1, onUpdate: place }) : null;
+    return () => { turning.current?.kill(); gsap.killTweensOf(s.current); };
+  }, [view, flip, spin, aspect, seat?.az, seat?.pol]);
+
+  useEffect(() => {
+    const el = gl.domElement;
+    let g = null;
+    const down = (e) => { if (!g && (e.button === 0 || e.button === 2)) g = { id: e.pointerId, x: e.clientX, y: e.clientY, on: false }; };
+    const move = (e) => {
+      if (!g || e.pointerId !== g.id || pieceDrag.current) return;
+      const dx = e.clientX - g.x, dy = e.clientY - g.y;
+      if (!g.on && Math.hypot(dx, dy) < 6) return;
+      // By touch, a watched board only turns sideways: up and down belongs to scrolling the page.
+      const level = e.pointerType === 'touch' && live.current.watched;
+      if (!g.on && level && Math.abs(dy) >= Math.abs(dx)) { g = null; return; }
+      if (!g.on) { g.on = true; gsap.killTweensOf(s.current); el.style.cursor = 'grabbing'; }
+      g.x = e.clientX; g.y = e.clientY;
+      s.current.az -= dx * 0.008; s.current.pol = lean(s.current.pol - (level ? 0 : dy * 0.006));
+      live.current.place();
     };
-    if (!s.current) { s.current = goal; place(); } else gsap.to(s.current, { ...goal, duration: still ? 0 : 0.9, ease: 'power3.inOut', onUpdate: place, onComplete: place });
-    const turn = spin && !still ? gsap.fromTo(s.current, { az: -0.45 }, { az: 0.45, duration: 9, ease: 'sine.inOut', yoyo: true, repeat: -1, onUpdate: place }) : null;
-    return () => { turn?.kill(); gsap.killTweensOf(s.current); };
-  }, [view, flip, spin, aspect]);
+    const end = (e) => {
+      if (!g || e.pointerId !== g.id) return;
+      const moved = g.on; g = null; el.style.cursor = '';
+      if (moved) live.current.onSeat({ az: wrap(s.current.az - live.current.home), pol: s.current.pol });
+    };
+    const menu = (e) => e.preventDefault(); // right-drag turns the board
+    el.addEventListener('pointerdown', down); el.addEventListener('contextmenu', menu);
+    addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end);
+    return () => { el.removeEventListener('pointerdown', down); el.removeEventListener('contextmenu', menu); removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); };
+  }, [gl]);
   return null;
 }
 
 /**
  * Props: fen, theme, flip, view ('angle' | 'top'), last [from,to], arrows [[from,to,color?]], mark [squares],
- * tints {square: kind}, movable ('w' | 'b' | null), onMove({from,to,promotion}).
+ * tints {square: kind}, movable ('w' | 'b', null while waiting, or left out for a board you only watch), onMove({from,to,promotion}).
  */
-function Scene({ fen, theme, flip, view, last, arrows = [], mark = [], tints = {}, movable, onMove, spin }) {
+function Scene({ fen, theme, flip, view, last, arrows = [], mark = [], tints = {}, movable, onMove, spin, seat, onSeat }) {
+  const [far, setFar] = useState(!!flip); // sitting on Black's side, so the coordinates turn to face you
   const { invalidate, gl } = useThree();
   const [pieces, setPieces] = useState(() => syncPieces([], fen));
   const [from, setFrom] = useState(null);
@@ -163,7 +208,7 @@ function Scene({ fen, theme, flip, view, last, arrows = [], mark = [], tints = {
   };
   const down = (e, sq) => {
     e.stopPropagation();
-    if (!movable) return;
+    if (!movable || e.button !== 0) return;
     if (from && from !== sq && !mine(sq)) { if (!attempt(from, sq)) setFrom(null); return; }
     if (mine(sq)) {
       const p = pieces.find((x) => x.square === sq && !x.dying);
@@ -191,8 +236,8 @@ function Scene({ fen, theme, flip, view, last, arrows = [], mark = [], tints = {
 
   return (
     <>
-      <Rig view={view} flip={flip} spin={spin} />
-      <Stage theme={theme} flip={!!flip} />
+      <Rig view={view} flip={flip} spin={spin} seat={seat} onSeat={onSeat} onFar={setFar} pieceDrag={drag} watched={movable === undefined} />
+      <Stage theme={theme} flip={far} />
       <mesh rotation-x={-Math.PI / 2} position-y={0.001} onPointerDown={(e) => down(e, toSquare(e.point))} onPointerMove={move} onPointerUp={up}>
         <planeGeometry args={[60, 60]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
@@ -210,13 +255,25 @@ function Scene({ fen, theme, flip, view, last, arrows = [], mark = [], tints = {
   );
 }
 
-export default function Board3D({ label = 'Chess board', ...props }) {
+/** `remember` keeps the player's seat between boards and visits; otherwise it lasts while this board is open. */
+export default function Board3D({ label = 'Chess board', remember = false, ...props }) {
+  const saved = useStore((st) => st.seat), [local, setLocal] = useState(null);
+  const seat = remember ? saved : local;
+  const setSeat = (v) => (remember ? useStore.setState({ seat: v }) : setLocal(v));
+  const nudge = (az, pol) => { const c = seat ?? { az: 0, pol: props.view === 'top' ? HIGH : 0.8 }; setSeat({ az: wrap(c.az + az), pol: lean(c.pol + pol) }); };
   return (
-    <div className="board3d" role="img" aria-label={label} data-fen={props.fen}>
-      <Canvas shadows="percentage" frameloop="demand" dpr={[1, 2]} gl={{ toneMapping: THREE.NeutralToneMapping }} camera={{ fov: 38, near: 0.1, far: 100 }} style={{ touchAction: props.movable ? 'none' : 'auto' }}
-        fallback={<p className="nogl">This board needs WebGL, which is turned off or unsupported in this browser.</p>}>
-        <Scene {...props} />
-      </Canvas>
-    </div>
+    <>
+      <div className="board3d" role="img" aria-label={label} data-fen={props.fen}>
+        <Canvas shadows="percentage" frameloop="demand" dpr={[1, 2]} gl={{ toneMapping: THREE.NeutralToneMapping }} camera={{ fov: 38, near: 0.1, far: 100 }}
+          style={{ touchAction: props.movable === undefined ? 'pan-y' : 'none' }} // on a phone, a board you only watch still lets the page scroll
+          fallback={<p className="nogl">This board needs WebGL, which is turned off or unsupported in this browser.</p>}>
+          <Scene {...props} seat={seat} onSeat={setSeat} />
+        </Canvas>
+      </div>
+      <div className="turns" role="group" aria-label="Turn the board">
+        {seat && <button type="button" className="reset" onClick={() => setSeat(null)}>Reset view</button>}
+        {[['turnLeft', 'Turn left', Math.PI / 4, 0], ['turnRight', 'Turn right', -Math.PI / 4, 0], ['up', 'Look from higher', 0, -0.25], ['down', 'Look from lower', 0, 0.25]].map(([icon, name, az, pol]) => <button type="button" key={icon} aria-label={name} title={`${name} (or drag the board)`} onClick={() => nudge(az, pol)}><Icon name={icon} /></button>)}
+      </div>
+    </>
   );
 }
