@@ -129,3 +129,7 @@ export const BACKDROPS = {
 };
 export const backdropCanvas = memo((id) => { const [c, ctx] = canvas(1600, 1000); BACKDROPS[id].paint(ctx, 1600, 1000, rng(17)); return c; });
 export const backdropTexture = memo((id) => texture(backdropCanvas(id)));
+
+// The same paintings as plain images, for the 2D board.
+export const squaresImage = memo((id) => { const [c, ctx] = canvas(960, 960); ctx.drawImage(boardCanvas(id), RIM, RIM, SQ * 8, SQ * 8, 0, 0, 960, 960); return c.toDataURL('image/jpeg', 0.92); });
+export const backdropImage = memo((id) => backdropCanvas(id).toDataURL('image/jpeg', 0.85));

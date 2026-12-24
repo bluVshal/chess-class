@@ -34,6 +34,12 @@ const SETS = {
   crystal: { seg: 8, low: true, w: { color: '#e4f3f8', roughness: 0.05, glass: 0.62 }, b: { color: '#5a2348', roughness: 0.05, glass: 0.86 } },
 };
 
+/** The same sets as flat counters: disc, darker rim, and a symbol that reads clearly on the disc. */
+export const PIECE_COLORS = Object.fromEntries(Object.entries(SETS).map(([id, set]) => [id, Object.fromEntries(['w', 'b'].map((c) => {
+  const disc = set[c].color, shade = new THREE.Color(disc).lerp(new THREE.Color(c === 'w' ? '#000000' : '#ffffff'), c === 'w' ? 0.45 : 0.12);
+  return [c, { disc, rim: `#${shade.getHexString()}`, symbol: c === 'w' ? '#1d1a16' : '#fbf3dc' }];
+}))]));
+
 export function pieceGeometry(set, type) {
   const { family = 'staunton', seg = 40, low = false } = SETS[set];
   const key = `${family}${seg}${type}`;

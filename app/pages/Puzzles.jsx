@@ -6,7 +6,7 @@ import { go, useRoute } from '../router.js';
 import { bandFor } from '../lib/elo.js';
 import { fromUci } from '../lib/analysis.js';
 import { THEMES, themeName } from '../lib/themes.js';
-import Board3D from '../three/Board3D.jsx';
+import Board from '../components/Board.jsx';
 import Coach from '../components/Coach.jsx';
 import { Icon, MoveInput, Promotion } from '../components/bits.jsx';
 
@@ -42,7 +42,7 @@ function Trainer({ theme }) {
 }
 
 function Solve({ puzzle, title, head, onNext }) {
-  const theme = useStore((s) => s.equipped), view = useStore((s) => s.view);
+  const theme = useStore((s) => s.equipped), view = useStore((s) => s.view), flat = useStore((s) => s.boardStyle) === '2d';
   const intro = puzzle.moves?.[0], solution = puzzle.solution ?? puzzle.moves.slice(1);
   const [fen, setFen] = useState(puzzle.fen), [last, setLast] = useState(null), [k, setK] = useState(intro ? -1 : 0), [state, setState] = useState('solve'), [msg, setMsg] = useState(null), [delta, setDelta] = useState(null), [arrow, setArrow] = useState([]), [promo, setPromo] = useState(null), [helped, setHelped] = useState(false);
   const timers = useRef([]);
@@ -76,13 +76,13 @@ function Solve({ puzzle, title, head, onNext }) {
   const done = state !== 'solve';
   return (
     <div className="table">
-      <div className="board-box"><Board3D remember fen={fen} theme={theme} view={view} flip={color === 'b'} last={last} arrows={arrow} movable={ready ? color : null} onMove={move} label={`Puzzle. ${color === 'w' ? 'White' : 'Black'} to move.`} /><Promotion move={promo} onPick={(m) => move({ ...m, needsChoice: false })} onCancel={() => setPromo(null)} /></div>
+      <div className="board-box"><Board remember fen={fen} theme={theme} view={view} flip={color === 'b'} last={last} arrows={arrow} movable={ready ? color : null} onMove={move} label={`Puzzle. ${color === 'w' ? 'White' : 'Black'} to move.`} /><Promotion move={promo} onPick={(m) => move({ ...m, needsChoice: false })} onCancel={() => setPromo(null)} /></div>
       <div className="side">
         <h1>{title}</h1>{head}
         <div className="bubble"><Coach talking={false} mood={done ? 'happy' : 'think'} /><p aria-live="polite">{msg ? <span className={msg.ok ? 'ok' : ''}>{msg.text}</span> : <>Find the best move for <b>{color === 'w' ? 'White' : 'Black'}</b>.</>}{done && puzzle.note ? ` ${puzzle.note}` : ''}</p></div>
         {delta != null && delta !== 0 && <p className={delta > 0 ? 'ok' : 'muted'}>Puzzle rating {delta > 0 ? `up ${delta}` : `down ${-delta}`}</p>}
         {done ? <><p className="muted">{puzzle.rating ? `Rated ${puzzle.rating}. ` : ''}{puzzle.themes.map(themeName).join(', ')}</p><button className="btn primary big" autoFocus onClick={onNext}>Next puzzle</button></>
-          : <><MoveInput chess={chess} onMove={move} disabled={!ready} /><div className="actions"><button className="btn" disabled={!ready} onClick={hint}>Hint</button><button className="btn" disabled={!ready} onClick={show}>Show the answer</button><button className="btn" onClick={() => useStore.setState({ view: view === 'top' ? 'angle' : 'top', seat: null })}><Icon name="view" />{view === 'top' ? 'Angled view' : 'View from above'}</button></div></>}
+          : <><MoveInput chess={chess} onMove={move} disabled={!ready} /><div className="actions"><button className="btn" disabled={!ready} onClick={hint}>Hint</button><button className="btn" disabled={!ready} onClick={show}>Show the answer</button>{!flat && <button className="btn" onClick={() => useStore.setState({ view: view === 'top' ? 'angle' : 'top', seat: null })}><Icon name="view" />{view === 'top' ? 'Angled view' : 'View from above'}</button>}</div></>}
       </div>
     </div>
   );

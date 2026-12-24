@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { gsap } from 'gsap';
 import { Chess } from 'chess.js';
-import Board3D from '../three/Board3D.jsx';
+import Board from './Board.jsx';
 import Coach from './Coach.jsx';
 import { Icon, MoveInput } from './bits.jsx';
 import { useStore } from '../store.js';
@@ -98,7 +98,7 @@ export default function Player({ lesson, startAt = 0, onProgress, onEnd, seekRef
   return (
     <div className="player" ref={box} onKeyDown={keys} tabIndex={0} aria-label={`Lesson player: ${lesson.title}`}>
       <div className="screen">
-        <Board3D fen={ask ? ask.ask.fen : f.fen} theme={theme} view="angle" flip={!!flip} last={ask ? null : f.last} arrows={ask ? [] : f.arrows} mark={ask ? [] : f.mark}
+        <Board fen={ask ? ask.ask.fen : f.fen} theme={theme} view="angle" flip={!!flip} last={ask ? null : f.last} arrows={ask ? [] : f.arrows} mark={ask ? [] : f.mark}
           movable={ask ? ask.ask.fen.split(' ')[1] : undefined} onMove={answer} label={`Board for ${lesson.title}. ${s.say}`} />
         {!playing && !ask && <button className="big-play" onClick={play} aria-label={ended ? 'Watch again' : 'Play lesson'}><Icon name="go" /></button>}
         <div className="pip"><Coach talking={talking} mood={ask ? 'think' : 'calm'} /></div>

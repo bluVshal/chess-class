@@ -25,7 +25,7 @@ async function open(path, state, viewport = { width: 1440, height: 900 }) {
   page.on('console', (m) => ['error', 'warning'].includes(m.type()) && !m.text().includes('THREE.Clock') && page.problems.push(m.text()));
   await page.goto(`${base}/#/${path}`);
   page.shot = async (n) => { if (out) await page.screenshot({ path: `${out}/${n}.png` }); };
-  page.fen = () => page.locator('.board3d').getAttribute('data-fen');
+  page.fen = () => page.locator('[data-fen]').getAttribute('data-fen');
   page.type_ = async (m) => { await page.getByLabel(/Type a move/).fill(m); await page.keyboard.press('Enter'); };
   page.saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('hobbs-on-chess')).state);
   return page;
@@ -36,7 +36,7 @@ const faint = (p) => p.evaluate(() => {
   const lum = (c) => { const [r, g, b] = c.map((v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
   const bad = new Set();
   for (const e of document.querySelectorAll('body *')) {
-    if (e.closest('svg, .thumb, .board3d, :disabled') || !e.checkVisibility({ opacityProperty: true })) continue;
+    if (e.closest('svg, .thumb, [data-fen], :disabled') || !e.checkVisibility({ opacityProperty: true })) continue;
     const field = /INPUT|SELECT/.test(e.tagName) && !['checkbox', 'range', 'file'].includes(e.type);
     if (!field && ![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
     let b = e, bg; while (b && !(bg = rgb(getComputedStyle(b).backgroundColor)).a) b = b.parentElement;
@@ -245,6 +245,38 @@ const scenarios = {
     const swipe = async (dx, dy) => { const t = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] }); await t('touchStart', 190, 300); for (let i = 1; i <= 8; i++) await t('touchMove', 190 + (dx * i) / 8, 300 + (dy * i) / 8); await t('touchEnd'); await settle(); };
     await swipe(0, -150); assert.ok(await p.evaluate(() => scrollY) > 50, 'page scrolls'); assert.equal(await canvas.getAttribute('data-camera'), before);
     await p.evaluate(() => scrollTo(0, 0)); await swipe(120, 0); assert.notEqual(await canvas.getAttribute('data-camera'), before, 'swipe turns the board'); await p.shot('25-mobile-turned');
+    return p;
+  },
+  async flat() {
+    const p = await open('play', profile({ games: [{ id: '7', date: 1, color: 'b', elo: 700, rated: true, sans: ['f3', 'e5', 'g4', 'Qh4#'], result: 'win', reason: 'by checkmate', delta: 9, before: 631 }], current: { elo: 600, rated: true, color: 'w', sans: [] } }));
+    const sans = async () => (await p.saved()).current.sans, svg = p.locator('.board2d svg');
+    await p.getByRole('button', { name: 'Switch to the 2D board' }).click(); await svg.waitFor(); await p.waitForTimeout(500); await p.shot('26-flat');
+    assert.equal(await p.locator('.board3d').count(), 0); assert.equal(await p.locator('.counter').count(), 32);
+    // Column and row (from the top left) of a square, for each way the board can be turned.
+    const spot = async (sq) => { let x = sq.charCodeAt(0) - 97, y = 8 - sq[1]; const n = +(await p.locator('.board2d').getAttribute('data-turn')); for (let i = 0; i < n; i++) [x, y] = [7 - y, x];
+      return svg.evaluate((el, [u, v]) => { const q = new DOMPoint(u + 0.5, v + 0.5).matrixTransform(el.getScreenCTM()); return [q.x, q.y]; }, [x, y]); };
+    const drag = async (a, b) => { await p.mouse.move(...(await spot(a))); await p.mouse.down(); await p.mouse.move(...(await spot(b)), { steps: 6 }); await p.mouse.up(); };
+    const replied = async (n) => { await p.waitForFunction((k) => document.querySelectorAll('.moves b')[k]?.textContent, n * 2 - 1); await p.waitForTimeout(500); };
+    await drag('e2', 'e5'); await p.waitForTimeout(400); assert.deepEqual(await sans(), [], 'illegal drop goes back');
+    await drag('e2', 'e4'); await replied(1); assert.equal((await sans())[0], 'e4');
+    await p.mouse.click(...(await spot('g1'))); await p.waitForTimeout(200); await p.shot('27-flat-select'); await p.mouse.click(...(await spot('f3'))); await replied(2); assert.equal((await sans())[2], 'Nf3');
+    const fly = await p.evaluate(() => { const at = {}; document.querySelectorAll('.counter').forEach((g) => { const m = g.transform.baseVal.consolidate().matrix; if (getComputedStyle(g).opacity > 0.5) at[`${m.e.toFixed(1)},${m.f.toFixed(1)}`] = (at[`${m.e.toFixed(1)},${m.f.toFixed(1)}`] ?? 0) + 1; }); return at; });
+    assert.ok(Object.values(fly).every((n) => n === 1) && fly['5.5,5.5'], 'one counter per square, knight on f3');
+    await p.getByRole('button', { name: 'Turn left' }).click(); await p.waitForTimeout(500); assert.equal(await p.locator('.board2d').getAttribute('data-turn'), '1'); await p.shot('28-flat-turned');
+    await drag('a2', 'a3'); await replied(3); assert.equal((await sans())[4], 'a3', 'pieces drag correctly on a turned board');
+    await p.reload(); await svg.waitFor(); assert.equal(await p.locator('.board2d').getAttribute('data-turn'), '1', 'style and turn are remembered');
+    await p.getByRole('button', { name: 'Reset view' }).click();
+    // The same board on the other pages, in other sets.
+    for (const [x, set] of [['locker', ['Rosewood', 'Brass and steel', 'Northern lights']], ['watch/fork', []], ['puzzles', []]]) {
+      await p.goto(`${base}/#/${x}`); await svg.waitFor(); for (const n of set) await p.getByRole('button', { name: n }).click();
+      await p.waitForTimeout(700); await p.shot(`29-flat-${x.split('/')[0]}`);
+    }
+    for (const [w, h] of [[1440, 900], [1000, 800], [390, 844]]) for (const x of ['play', 'puzzles', 'review/7', 'locker', 'watch/opening']) {
+      await p.setViewportSize({ width: w, height: h }); await p.goto(`${base}/#/${x}`); await svg.waitFor(); await p.waitForTimeout(450); assert.ok((await wide(p)) <= 0);
+      const covered = await p.evaluate(() => { const t = document.querySelector('.turns').getBoundingClientRect(); return [...document.querySelectorAll('.counter')].filter((c) => { const r = c.getBoundingClientRect(); return r.right > t.left && r.top < t.bottom - 1 && r.left < t.right && r.bottom > t.top; }).length; });
+      assert.equal(covered, 0, `view buttons cover no piece: /${x} at ${w} px`); if (w === 390) await p.shot(`30-flat-mobile-${x.split('/')[0]}`);
+    }
+    await p.getByRole('button', { name: 'Switch to the 3D board' }).click(); await p.locator('.board3d canvas').waitFor();
     return p;
   },
   async mobile() {

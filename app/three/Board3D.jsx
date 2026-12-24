@@ -3,29 +3,14 @@ import { Canvas, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { gsap } from 'gsap';
-import { Chess } from 'chess.js';
+import { useBoardState } from '../lib/board-state.js';
 import { BACKDROPS, BOARDS, RIM, SQ, backdropTexture, boardTexture } from './textures.js';
-import { useStore } from '../store.js';
-import { Icon } from '../components/bits.jsx';
 import { pieceGeometry, pieceMaterial } from './pieces.js';
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const toXZ = (sq) => [sq.charCodeAt(0) - 97 - 3.5, 3.5 - (+sq[1] - 1)];
 const toSquare = (p) => { const f = Math.floor(p.x + 4), r = Math.floor(4 - p.z); return f >= 0 && f < 8 && r >= 0 && r < 8 ? 'abcdefgh'[f] + (r + 1) : null; };
 const PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-
-let uid = 0;
-/** Carries piece identity from one position to the next so pieces glide instead of teleporting. */
-export function syncPieces(prev, fen) {
-  const want = [];
-  fen.split(' ')[0].split('/').forEach((row, i) => { let f = 0; for (const c of row) { if (c > '0' && c < '9') f += +c; else want.push({ type: c.toLowerCase(), color: c < 'a' ? 'w' : 'b', square: 'abcdefgh'[f++] + (8 - i) }); } });
-  const pool = prev.filter((p) => !p.dying);
-  const claim = (test) => { const i = pool.findIndex(test); return i < 0 ? null : pool.splice(i, 1)[0]; };
-  const same = (w) => (p) => p.type === w.type && p.color === w.color;
-  const out = want.map((w) => ({ w, old: claim((p) => same(w)(p) && p.square === w.square) }));
-  for (const o of out) o.old ??= claim(same(o.w));
-  return [...out.map(({ w, old }) => ({ ...w, id: old?.id ?? ++uid })), ...pool.map((p) => ({ ...p, dying: true }))];
-}
 
 function Piece({ piece, set, register }) {
   const ref = useRef();
@@ -117,9 +102,10 @@ function Stage({ theme, flip }) {
   );
 }
 
-const LOW = 1.25, HIGH = 0.001; // how far you can lean: almost level with the pieces, or straight above
-const lean = (v) => Math.min(LOW, Math.max(HIGH, v));
-const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const LOW = 1.25;
+export const HIGH = 0.001; // how far you can lean: almost level with the pieces, or straight above
+export const lean = (v) => Math.min(LOW, Math.max(HIGH, v));
+export const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /**
  * The player's seat. `seat` is { az, pol }: how far round from their own side they sit, and how far
@@ -178,44 +164,21 @@ function Rig({ view, flip, spin, seat, onSeat, onFar, pieceDrag, watched }) {
   return null;
 }
 
-/**
- * Props: fen, theme, flip, view ('angle' | 'top'), last [from,to], arrows [[from,to,color?]], mark [squares],
- * tints {square: kind}, movable ('w' | 'b', null while waiting, or left out for a board you only watch), onMove({from,to,promotion}).
- */
 function Scene({ fen, theme, flip, view, last, arrows = [], mark = [], tints = {}, movable, onMove, spin, seat, onSeat }) {
   const [far, setFar] = useState(!!flip); // sitting on Black's side, so the coordinates turn to face you
   const { invalidate, gl } = useThree();
-  const [pieces, setPieces] = useState(() => syncPieces([], fen));
-  const [from, setFrom] = useState(null);
-  const drag = useRef(null);
-  const groups = useRef(new Map());
-  const shown = useRef(fen);
-  const chess = useMemo(() => { const c = new Chess(); c.load(fen, { skipValidation: true }); return c; }, [fen]);
-
-  useLayoutEffect(() => { setFrom(null); if (shown.current !== fen) { shown.current = fen; setPieces((p) => syncPieces(p, fen)); } }, [fen]);
+  const { pieces, from, setFrom, moves, check, attempt, press } = useBoardState({ fen, movable, onMove });
+  const drag = useRef(null), groups = useRef(new Map());
   useLayoutEffect(() => { invalidate(); });
 
-  const mine = (sq) => movable && sq && chess.turn() === movable && chess.get(sq)?.color === movable;
-  const moves = useMemo(() => (from && mine(from) ? chess.moves({ square: from, verbose: true }) : []), [from, chess, movable]);
-  const check = useMemo(() => (chess.inCheck() ? chess.findPiece({ type: 'k', color: chess.turn() })[0] : null), [chess]);
-
-  const attempt = (a, to) => {
-    const options = chess.moves({ square: a, verbose: true }).filter((m) => m.to === to);
-    if (!options.length) return false;
-    setFrom(null);
-    onMove?.({ from: a, to, promotion: options[0].promotion ? 'q' : undefined, needsChoice: !!options[0].promotion });
-    return true;
-  };
   const down = (e, sq) => {
     e.stopPropagation();
-    if (!movable || e.button !== 0) return;
-    if (from && from !== sq && !mine(sq)) { if (!attempt(from, sq)) setFrom(null); return; }
-    if (mine(sq)) {
-      const p = pieces.find((x) => x.square === sq && !x.dying);
-      drag.current = { sq, group: groups.current.get(p?.id), moved: false, again: from === sq, x: e.clientX, y: e.clientY };
-      gl.domElement.setPointerCapture?.(e.pointerId);
-      setFrom(sq);
-    } else setFrom(null);
+    if (e.button !== 0) return;
+    const again = from === sq;
+    if (press(sq) !== 'grab') return;
+    const p = pieces.find((x) => x.square === sq && !x.dying);
+    drag.current = { sq, group: groups.current.get(p?.id), moved: false, again, x: e.clientX, y: e.clientY };
+    gl.domElement.setPointerCapture?.(e.pointerId);
   };
   const hit = new THREE.Vector3();
   const move = (e) => {
@@ -246,7 +209,7 @@ function Scene({ fen, theme, flip, view, last, arrows = [], mark = [], tints = {
       {Object.entries(tints).map(([q, k]) => <Tint key={`t${q}`} square={q} kind={k} />)}
       {check && <Tint square={check} kind="check" />}
       {from && <Tint square={from} kind="select" />}
-      {[...new Map(moves.map((m) => [m.to, m])).values()].map((m) => <Dot key={m.to} square={m.to} capture={!!m.captured} />)}
+      {moves.map((m) => <Dot key={m.to} square={m.to} capture={!!m.captured} />)}
       {arrows.map(([a, b, c]) => <Arrow key={`${a}${b}${c ?? ''}`} from={a} to={b} color={c} />)}
       <group onPointerDown={(e) => { const sq = e.object.parent.userData.square; if (sq) down(e, sq); }}>
         {pieces.map((p) => <Piece key={p.id} piece={p} set={theme.pieces} register={(id, g) => (g ? groups.current.set(id, g) : groups.current.delete(id))} />)}
@@ -255,25 +218,15 @@ function Scene({ fen, theme, flip, view, last, arrows = [], mark = [], tints = {
   );
 }
 
-/** `remember` keeps the player's seat between boards and visits; otherwise it lasts while this board is open. */
-export default function Board3D({ label = 'Chess board', remember = false, ...props }) {
-  const saved = useStore((st) => st.seat), [local, setLocal] = useState(null);
-  const seat = remember ? saved : local;
-  const setSeat = (v) => (remember ? useStore.setState({ seat: v }) : setLocal(v));
-  const nudge = (az, pol) => { const c = seat ?? { az: 0, pol: props.view === 'top' ? HIGH : 0.8 }; setSeat({ az: wrap(c.az + az), pol: lean(c.pol + pol) }); };
+/** The 3D board. See components/Board.jsx for the props; use that component in pages. */
+export default function Board3D({ label, ...props }) {
   return (
-    <>
-      <div className="board3d" role="img" aria-label={label} data-fen={props.fen}>
-        <Canvas shadows="percentage" frameloop="demand" dpr={[1, 2]} gl={{ toneMapping: THREE.NeutralToneMapping }} camera={{ fov: 38, near: 0.1, far: 100 }}
-          style={{ touchAction: props.movable === undefined ? 'pan-y' : 'none' }} // on a phone, a board you only watch still lets the page scroll
-          fallback={<p className="nogl">This board needs WebGL, which is turned off or unsupported in this browser.</p>}>
-          <Scene {...props} seat={seat} onSeat={setSeat} />
-        </Canvas>
-      </div>
-      <div className="turns" role="group" aria-label="Turn the board">
-        {seat && <button type="button" className="reset" onClick={() => setSeat(null)}>Reset view</button>}
-        {[['turnLeft', 'Turn left', Math.PI / 4, 0], ['turnRight', 'Turn right', -Math.PI / 4, 0], ['up', 'Look from higher', 0, -0.25], ['down', 'Look from lower', 0, 0.25]].map(([icon, name, az, pol]) => <button type="button" key={icon} aria-label={name} title={`${name} (or drag the board)`} onClick={() => nudge(az, pol)}><Icon name={icon} /></button>)}
-      </div>
-    </>
+    <div className="board3d" role="img" aria-label={label} data-fen={props.fen}>
+      <Canvas shadows="percentage" frameloop="demand" dpr={[1, 2]} gl={{ toneMapping: THREE.NeutralToneMapping }} camera={{ fov: 38, near: 0.1, far: 100 }}
+        style={{ touchAction: props.movable === undefined ? 'pan-y' : 'none' }} // on a phone, a board you only watch still lets the page scroll
+        fallback={<p className="nogl">The 3D board needs WebGL, which is turned off or unsupported in this browser. Use the 2D button to play on the flat board.</p>}>
+        <Scene {...props} />
+      </Canvas>
+    </div>
   );
 }

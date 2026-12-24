@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useStore } from '../store.js';
 import { CATALOG, KINDS, isUnlocked, nextUnlock } from '../lib/unlocks.js';
-import Board3D from '../three/Board3D.jsx';
+import Board from '../components/Board.jsx';
 import { Icon, Swatch } from '../components/bits.jsx';
 
 const SHOW = 'r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2PP1N2/PP3PPP/RNBQK2R w KQkq - 0 5';
@@ -16,7 +16,7 @@ export default function Locker() {
   return (
     <div className="locker">
       <div className="locker-stage">
-        <div className="board-box"><Board3D fen={SHOW} theme={theme} view="angle" spin label="Preview of your chosen set" /></div>
+        <div className="board-box"><Board fen={SHOW} theme={theme} view="angle" spin label="Preview of your chosen set" /></div>
         {locked.length ? <div className="note"><b>Just looking.</b> {locked.map((i) => `${i.name} unlocks at ${i.at}`).join('. ')}. <button className="link" onClick={() => setPreview({})}>Back to my set</button></div>
           : <p className="muted">{next ? `Next: ${next.name} at ${next.at}. You are at ${rating}.` : 'You have unlocked everything. Enjoy it.'}</p>}
       </div>
